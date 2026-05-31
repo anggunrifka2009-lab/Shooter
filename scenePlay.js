@@ -19,24 +19,20 @@ var scenePlay = new Phaser.Class({
         this.load.image("Musuh2", "images/Musuh2.png");
         this.load.image("Musuh3", "images/Musuh3.png");
         this.load.image("MusuhBos", "images/MusuhBos.png");
-        
-        // Load asset tombol audio tambahan
         this.load.image("ButtonMenu", "images/ButtonMenu.png");
         this.load.image("ButtonMusicOn", "images/ButtonMusicOn.png");
         this.load.image("ButtonMusicOff", "images/ButtonMusicOff.png");
         this.load.image("ButtonSoundOn", "images/ButtonSoundOn.png");
         this.load.image("ButtonSoundOff", "images/ButtonSoundOff.png");
-
         this.load.audio("snd_shoot", "audio/music_menu.mp3");
         this.load.audio("snd_explode", "audio/fx_explode.mp3");
         this.load.audio("snd_play", "audio/music_play.mp3");
+        this.load.audio("snd_touchshooter", "audio/fx_touch.mp3"); // Untuk efek klik tombol baru
     },
     create: function () {
-        // Pastikan default state config audio global sudah ada
         if (game.config.musicOn === undefined) game.config.musicOn = true;
         if (game.config.soundOn === undefined) game.config.soundOn = true;
 
-        // Putar musik latar jika setting global musicOn bernilai true
         try {
             this.soundPlayBack = this.sound.add('snd_play', { loop: true });
             if (game.config.musicOn && !this.sound.mute) {
@@ -46,6 +42,7 @@ var scenePlay = new Phaser.Class({
             console.log("Gagal memutar musik latar: " + e.message);
         }
 
+        // --- SISTEM BACKGROUND ---
         this.lastBgIndex = Phaser.Math.Between(1, 3);
         this.bgBottomSize = { 'width': 768, 'height': 1664 };
         this.arrBgBottom = [];
@@ -108,6 +105,7 @@ var scenePlay = new Phaser.Class({
 
         this.addBGTop();
 
+        // --- UI SCORE ---
         this.scoreGlobal = 0;
         this.scoreLabel = this.add.text(X_POSITION.CENTER, Y_POSITION.TOP + 80, '0', {
             fontFamily: 'Verdana, Arial',
@@ -119,8 +117,7 @@ var scenePlay = new Phaser.Class({
         this.scoreLabel.setOrigin(0.5);
         this.scoreLabel.setDepth(100);
 
-        // ================= INTEGRASI FITUR TOMBOL AUDIO MULTI-SCENE =================
-        let btnMenu = this.add.image(60, 140, 'ButtonMenu'); // Diturunkan sedikit agar tidak menabrak batas atas
+        let btnMenu = this.add.image(60, 140, 'ButtonMenu');
         btnMenu.setDepth(101);
         btnMenu.setInteractive();
 
@@ -129,7 +126,32 @@ var scenePlay = new Phaser.Class({
         let btnMusic = this.add.image(160, 140, game.config.musicOn ? 'ButtonMusicOn' : 'ButtonMusicOff').setInteractive();
         let btnSound = this.add.image(260, 140, game.config.soundOn ? 'ButtonSoundOn' : 'ButtonSoundOff').setInteractive();
         
-        containerSetting.add([btnMusic, btnSound]);
+        
+        let gHome = this.make.graphics({x: 0, y: 0, add: false});
+        gHome.lineStyle(6, 0xeeffaa, 1);
+        gHome.strokeCircle(45, 45, 40);
+        gHome.fillStyle(0xeeffaa, 1);
+        gHome.beginPath();
+        gHome.moveTo(45, 25); gHome.lineTo(25, 45); gHome.lineTo(33, 45);
+        gHome.lineTo(33, 65); gHome.lineTo(57, 65); gHome.lineTo(57, 45);
+        gHome.lineTo(65, 45); gHome.closePath(); gHome.fill();
+        gHome.generateTexture('BtnBackToMenu', 90, 90);
+
+        let btnBackToMenu = this.add.image(360, 140, 'BtnBackToMenu').setInteractive();
+
+        let gHero = this.make.graphics({x: 0, y: 0, add: false});
+        gHero.lineStyle(6, 0xeeffaa, 1);
+        gHero.strokeCircle(45, 45, 40);
+        gHero.fillStyle(0xeeffaa, 1);
+        gHero.beginPath();
+        gHero.moveTo(45, 22); gHero.lineTo(50, 40); gHero.lineTo(68, 55);
+        gHero.lineTo(50, 52); gHero.lineTo(45, 68); gHero.lineTo(40, 52);
+        gHero.lineTo(22, 55); gHero.lineTo(40, 40); gHero.closePath(); gHero.fill();
+        gHero.generateTexture('BtnGoToHero', 90, 90);
+
+        let btnGoToHero = this.add.image(460, 140, 'BtnGoToHero').setInteractive();
+
+        containerSetting.add([btnMusic, btnSound, btnBackToMenu, btnGoToHero]);
 
         btnMenu.on('pointerdown', function () {
             containerSetting.setVisible(!containerSetting.visible);
@@ -152,24 +174,38 @@ var scenePlay = new Phaser.Class({
 
         btnSound.on('pointerdown', function () {
             game.config.soundOn = !game.config.soundOn;
-            if (game.config.soundOn) {
-                btnSound.setTexture('ButtonSoundOn');
-            } else {
-                btnSound.setTexture('ButtonSoundOff');
-            }
+            btnSound.setTexture(game.config.soundOn ? 'ButtonSoundOn' : 'ButtonSoundOff');
         }, this);
-        // ============================================================================
 
-        this.thisHeroShip = this.physics.add.image(X_POSITION.CENTER, Y_POSITION.BOTTOM - 200, 'Pesawat1');
+        btnBackToMenu.on('pointerdown', function () {
+            if (game.config.soundOn) { try { this.sound.play('snd_touchshooter'); } catch(e){} }
+            this.sound.stopAll();
+            this.scene.start("sceneMenu");
+        }, this);
+
+        btnGoToHero.on('pointerdown', function () {
+            if (game.config.soundOn) { try { this.sound.play('snd_touchshooter'); } catch(e){} }
+            this.sound.stopAll();
+            this.scene.start("scenePilihHero");
+        }, this);
+
+
+        let listPesawat = ["Pesawat1", "Pesawat2"];
+        let selectedIndex = game.config.selectedHero !== undefined ? game.config.selectedHero : 0;
+
+        this.thisHeroShip = this.physics.add.image(X_POSITION.CENTER, Y_POSITION.BOTTOM - 200, listPesawat[selectedIndex]);
         this.thisHeroShip.setDepth(4);
         this.thisHeroShip.setScale(0.35);
 
         this.cursorKeyListener = this.input.keyboard.createCursorKeys();
         this.spaceKey = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.SPACE);
 
-        this.input.on('pointermove', function(pointer, currentlyOver){
-            console.log(pointer);
-            console.log("pointer.x : " + pointer.x + " pointer.y : " + pointer.y);
+        this.input.on('pointermove', function(pointer) {
+            if (pointer.isDown) {
+                if (pointer.y < 220) return;
+                this.thisHeroShip.x = pointer.x;
+                this.thisHeroShip.y = pointer.y - 50; 
+            }
         }, this);
 
         this.arrPeluruHero = [];
@@ -181,11 +217,8 @@ var scenePlay = new Phaser.Class({
             peluru.setDepth(3);
             this.arrPeluruHero.push(peluru);
             
-            // Cek kondisi sound effect soundOn global sebelum berbunyi
             if (game.config.soundOn && !this.sound.mute) {
-                try {
-                    this.sound.play('snd_shoot');
-                } catch (e) {}
+                try { this.sound.play('snd_shoot'); } catch (e) {}
             }
         };
 
@@ -218,28 +251,19 @@ var scenePlay = new Phaser.Class({
             ledakan.setData('timer', 0);
             this.arrEfekLedakan.push(ledakan);
             
-            // Cek kondisi sound effect soundOn global sebelum berbunyi
             if (game.config.soundOn && !this.sound.mute) {
-                try {
-                    this.sound.play('snd_explode');
-                } catch (e) {}
+                try { this.sound.play('snd_explode'); } catch (e) {}
             }
         };
 
         this.physics.add.overlap(this.arrPeluruHero, this.arrMusuh, function (peluru, musuh) {
             for (let i = 0; i < this.arrPeluruHero.length; i++) {
-                if (this.arrPeluruHero[i] == peluru) {
-                    this.arrPeluruHero.splice(i, 1);
-                    break;
-                }
+                if (this.arrPeluruHero[i] == peluru) { this.arrPeluruHero.splice(i, 1); break; }
             }
             peluru.destroy();
 
             for (let i = 0; i < this.arrMusuh.length; i++) {
-                if (this.arrMusuh[i] == musuh) {
-                    this.arrMusuh.splice(i, 1);
-                    break;
-                }
+                if (this.arrMusuh[i] == musuh) { this.arrMusuh.splice(i, 1); break; }
             }
             this.createEfekLedakan(musuh.x, musuh.y);
             musuh.destroy();
@@ -256,18 +280,12 @@ var scenePlay = new Phaser.Class({
 
         this.physics.add.overlap(this.arrPeluruHero, this.arrMusuhBos, function (peluru, musuhBos) {
             for (let i = 0; i < this.arrPeluruHero.length; i++) {
-                if (this.arrPeluruHero[i] == peluru) {
-                    this.arrPeluruHero.splice(i, 1);
-                    break;
-                }
+                if (this.arrPeluruHero[i] == peluru) { this.arrPeluruHero.splice(i, 1); break; }
             }
             peluru.destroy();
 
             for (let i = 0; i < this.arrMusuhBos.length; i++) {
-                if (this.arrMusuhBos[i] == musuhBos) {
-                    this.arrMusuhBos.splice(i, 1);
-                    break;
-                }
+                if (this.arrMusuhBos[i] == musuhBos) { this.arrMusuhBos.splice(i, 1); break; }
             }
             this.createEfekLedakan(musuhBos.x, musuhBos.y);
             musuhBos.destroy();
@@ -278,31 +296,21 @@ var scenePlay = new Phaser.Class({
 
         this.physics.add.overlap(this.thisHeroShip, this.arrMusuh, function (hero, musuh) {
             for (let i = 0; i < this.arrMusuh.length; i++) {
-                if (this.arrMusuh[i] == musuh) {
-                    this.arrMusuh.splice(i, 1);
-                    break;
-                }
+                if (this.arrMusuh[i] == musuh) { this.arrMusuh.splice(i, 1); break; }
             }
             this.createEfekLedakan(musuh.x, musuh.y);
             musuh.destroy();
-            if (this.soundPlayBack) {
-                this.soundPlayBack.stop();
-            }
+            if (this.soundPlayBack) { this.soundPlayBack.stop(); }
             this.scene.start("sceneGameOver");
         }, null, this);
 
         this.physics.add.overlap(this.thisHeroShip, this.arrMusuhBos, function (hero, musuhBos) {
             for (let i = 0; i < this.arrMusuhBos.length; i++) {
-                if (this.arrMusuhBos[i] == musuhBos) {
-                    this.arrMusuhBos.splice(i, 1);
-                    break;
-                }
+                if (this.arrMusuhBos[i] == musuhBos) { this.arrMusuhBos.splice(i, 1); break; }
             }
             this.createEfekLedakan(musuhBos.x, musuhBos.y);
             musuhBos.destroy();
-            if (this.soundPlayBack) {
-                this.soundPlayBack.stop();
-            }
+            if (this.soundPlayBack) { this.soundPlayBack.stop(); }
             this.scene.start("sceneGameOver");
         }, null, this);
     },
@@ -327,40 +335,29 @@ var scenePlay = new Phaser.Class({
             }
         }
 
-        if (this.cursorKeyListener && this.cursorKeyListener.left.isDown) {
-            this.thisHeroShip.x -= 7;
-        }
-        if (this.cursorKeyListener && this.cursorKeyListener.right.isDown) {
-            this.thisHeroShip.x += 7;
-        }
-        if (this.cursorKeyListener && this.cursorKeyListener.up.isDown) {
-            this.thisHeroShip.y -= 7;
-        }
-        if (this.cursorKeyListener && this.cursorKeyListener.down.isDown) {
-            this.thisHeroShip.y += 7;
-        }
+        if (this.cursorKeyListener && this.cursorKeyListener.left.isDown) this.thisHeroShip.x -= 7;
+        if (this.cursorKeyListener && this.cursorKeyListener.right.isDown) this.thisHeroShip.x += 7;
+        if (this.cursorKeyListener && this.cursorKeyListener.up.isDown) this.thisHeroShip.y -= 7;
+        if (this.cursorKeyListener && this.cursorKeyListener.down.isDown) this.thisHeroShip.y += 7;
 
         if (this.thisHeroShip) {
-            if (this.thisHeroShip.x < 70) {
-                this.thisHeroShip.x = 70;
-            }
-            if (this.thisHeroShip.x > (X_POSITION.RIGHT - 70)) {
-                this.thisHeroShip.x = X_POSITION.RIGHT - 70;
-            }
-            if (this.thisHeroShip.y < 70) {
-                this.thisHeroShip.y = 70;
-            }
-            if (this.thisHeroShip.y > (Y_POSITION.BOTTOM - 70)) {
-                this.thisHeroShip.y = Y_POSITION.BOTTOM - 70;
-            }
+            if (this.thisHeroShip.x < 70) this.thisHeroShip.x = 70;
+            if (this.thisHeroShip.x > (X_POSITION.RIGHT - 70)) this.thisHeroShip.x = X_POSITION.RIGHT - 70;
+            if (this.thisHeroShip.y < 70) this.thisHeroShip.y = 70;
+            if (this.thisHeroShip.y > (Y_POSITION.BOTTOM - 70)) this.thisHeroShip.y = Y_POSITION.BOTTOM - 70;
         }
 
-        if (this.spaceKey && this.spaceKey.isDown) {
+        let pointerAktif = this.input.activePointer;
+        let isTouchingLayar = pointerAktif.isDown && !(pointerAktif.y < 220);
+
+        if ((this.spaceKey && this.spaceKey.isDown) || isTouchingLayar) {
             this.timerTembakHero++;
             if (this.timerTembakHero >= this.delayTembakHero) {
                 this.createPeluruHero(this.thisHeroShip.x, this.thisHeroShip.y - 50);
                 this.timerTembakHero = 0;
             }
+        } else {
+            this.timerTembakHero = this.delayTembakHero; 
         }
 
         for (let i = 0; i < this.arrPeluruHero.length; i++) {
@@ -392,9 +389,7 @@ var scenePlay = new Phaser.Class({
 
         for (let i = 0; i < this.arrMusuhBos.length; i++) {
             var bos = this.arrMusuhBos[i];
-            if (bos.y < 150) {
-                bos.y += 2;
-            }
+            if (bos.y < 150) { bos.y += 2; }
         }
 
         for (let i = 0; i < this.arrEfekLedakan.length; i++) {
